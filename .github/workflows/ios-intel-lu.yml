@@ -1,0 +1,64 @@
+name: iOS Intel unsigned build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iOS unsigned ipa (xcode26 intel fallback)
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    env:
+      HGHUBX_SKIP_TYPECHECK: "1"
+      APPLE_DEVELOPMENT_TEAM: "ABCDE12345"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Placeholder libimobiledevice (skip brew source build)
+        shell: bash
+        run: |
+          sudo mkdir -p /usr/local/bin
+          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/idevicesyslog >/dev/null
+          sudo chmod +x /usr/local/bin/idevicesyslog
+          which idevicesyslog
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: swatinem/rust-cache@v2.9.3
+        continue-on-error: true
+        timeout-minutes: 8
+        with:
+          workspaces: src-tauri -> target
+          key: ios-intel-xcode26-lu
+      - name: Install deps
+        run: pnpm install --frozen-lockfile
+      - name: Generate iOS project (orientation + camera plist)
+        shell: bash
+        run: |
+          pnpm tauri ios init --ci
+          for plist in $(find src-tauri/gen/apple -name "Info.plist" 2>/dev/null); do
+            for key in "UISupportedInterfaceOrientations" "UISupportedInterfaceOrientations~iphone" "UISupportedInterfaceOrientations~ipad"; do
+              /usr/libexec/PlistBuddy -c "Delete :${key}" "$plist" 2>/dev/null || true
+              /usr/libexec/PlistBuddy -c "Add :${key} array" "$plist"
+              /usr/libexec/PlistBuddy -c "Add :${key}:0 string UIInterfaceOrientationPortrait" "$plist"
+              /usr/libexec/PlistBuddy -c "Add :${key}:1 string UIInterfaceOrientationLandscapeLeft" "$plist"
+              /usr/libexec/PlistBuddy -c "Add :${key}:2 string UIInterfaceOrientationLandscapeRight" "$plist"
+            done
+            /usr/libexec/PlistBuddy -c "Delete :NSCameraUsageDescription" "$plist" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string Camera for QR source setup" "$plist"
+          done
+      - name: Build and package ipa
+        shell: bash
+        env:
+          APP_VERSION: "3.8.2"
+        run: |
+          xcodebuild -version || true
+          bash scripts/build-ios-unsigned.sh "$APP_VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios-intel-lu
+          path: artifacts/*
+          if-no-files-found: error
