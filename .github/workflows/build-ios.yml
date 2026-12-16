@@ -5,9 +5,13 @@ on:
 
 jobs:
   ios:
-    name: iOS build only
-    runs-on: macos-latest
+    name: iOS build only (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26-intel]
     env:
       APPLE_DEVELOPMENT_TEAM: "ABCDE12345"
     steps:
@@ -28,7 +32,7 @@ jobs:
         timeout-minutes: 8
         with:
           workspaces: src-tauri -> target
-          key: ios
+          key: ios-${{ matrix.os }}
       - run: pnpm install --frozen-lockfile
 
       - name: 生成 iOS 工程（带横竖屏 + ATS）
@@ -55,6 +59,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ios
+          name: ios-${{ matrix.os }}
           path: artifacts/*
           if-no-files-found: error
