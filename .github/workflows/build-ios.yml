@@ -5,15 +5,14 @@ on:
 
 jobs:
   ios:
-    name: iOS build only (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15-intel]
+    name: iOS build only (macos-26-intel + stub)
+    runs-on: macos-26-intel
+    timeout-minutes: 75
     env:
       APPLE_DEVELOPMENT_TEAM: "ABCDE12345"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_CURL_RETRIES: "5"
     steps:
       - uses: actions/checkout@v7
 
@@ -32,8 +31,18 @@ jobs:
         timeout-minutes: 8
         with:
           workspaces: src-tauri -> target
-          key: ios-${{ matrix.os }}
+          key: ios-macos26-intel
       - run: pnpm install --frozen-lockfile
+
+      # CI only builds the IPA. Provide a stub idevicesyslog so cargo-mobile2's
+      # libimobiledevice presence check passes and skips the Tier-3 source build.
+      - name: Stub device-debug dependency check
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/bin/idevicesyslog"
+          chmod +x "$RUNNER_TEMP/bin/idevicesyslog"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/idevicesyslog" && echo "stub ok"
 
       - name: 生成 iOS 工程（带横竖屏 + ATS）
         run: |
@@ -59,9 +68,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ios-${{ matrix.os }}
+          name: ios-unsigned
           path: artifacts/*
           if-no-files-found: error
-
-
-
