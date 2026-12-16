@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15]
+        os: [xcode-27, macos-15, macos-26]
     env:
       APPLE_DEVELOPMENT_TEAM: "ABCDE12345"
     steps:
@@ -62,4 +62,5 @@ jobs:
           name: ios-${{ matrix.os }}
           path: artifacts/*
           if-no-files-found: error
+
 
