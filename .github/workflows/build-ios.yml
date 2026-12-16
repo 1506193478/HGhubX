@@ -1,4 +1,4 @@
-name: iOS check (unsigned ipa)
+﻿name: iOS check (unsigned ipa)
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, macos-26-intel]
+        os: [macos-26, macos-15]
     env:
       APPLE_DEVELOPMENT_TEAM: "ABCDE12345"
     steps:
@@ -62,3 +62,4 @@ jobs:
           name: ios-${{ matrix.os }}
           path: artifacts/*
           if-no-files-found: error
+
