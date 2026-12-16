@@ -400,3 +400,69 @@ FeedItem (每条)
 - 直接访问状态：`#settings` 打开设置；`#sidebar` 打开侧栏；`#epmode` 预置切集模式；`#desktop` 桌面形态；`#carousel` 轮播背景玻璃。
 - 限制：原型用 CSS/SVG 海报模拟视频，进度与切集为本地状态；**真机 iOS 帧率、原生媒体通道、HLS 实例释放未在原型中验证**。
 
+---
+
+# 追加：v3 首页线路切换与延迟检测
+
+现状缺口（已核对上游 `main`）：手机竖屏非全屏首页没有线路入口；线路按钮只存在于桌面首页播放条与手机全屏（`FeedPlayerShellChrome` 的 `useQuickLines({ enabled: active && (isDesktop || fs) })`），完整 `LinePicker` 只在「设置 → 视频源」和播放出错恢复入口。v3 把线路能力提升为首页常驻按钮 + 玻璃底部抽屉。
+
+## 17. 首页线路按钮设计
+
+- **位置**：首页顶栏右侧，`切集/刷视频` 模式按钮与搜索按钮之间；40×40 圆形玻璃按钮（`glass-chip`），上行地球图标，下行文字为「当前线路延迟」：
+  - 尚未测速：`线路`（无色调）；
+  - 测速中：`…`（图标缓慢旋转）；
+  - 成功：`42ms`；≤260ms 绿色（`--ok`），>260ms 琥珀色（`--warn`）；
+  - 失败：`失败`，红色（`--bad`）；
+  - 整个按钮边框随色调微亮；`aria-label` 为「切换线路与检测延迟，当前 xx，42ms」。
+- **布局约束**：顶栏由「菜单 40 + 推荐/关注分段 112 + 右侧三个 40px 按钮（模式 / 线路 / 搜索）」组成，间距 6，总宽 332px，适配 390px 手机与 9:16 桌面舞台（≥360px）。分段不再绝对居中，避免与右侧按钮重叠。
+- **入口复用**：设置 →「网络与线路」分组新增「线路与延迟」行（显示当前线路 + 延迟），点「查看线路」直接进入同一抽屉；`Settings → 视频源` 的 `LinePicker` 入口保留。
+
+## 18. 线路抽屉（玻璃底部 Sheet）
+
+1. **头部**：标题「线路」+ 副标「当前源名 · N 条」；右侧「全部检测」玻璃胶囊（检测中变 `检测中…` + spinner，禁用）+ 关闭按钮。
+2. **当前线路卡**（`glass-inset`）：状态点（按延迟色）+「当前线路 · 自动选线」+ 线路名 + host + 右端大号延迟值。
+3. **自动选线开关**：沿用 `autoLine` 存储/事件（`hg:auto-line-changed`）；开启时若有已知最快线路则切到最快，未测速则触发全部检测；文案说明「主线路不可用时自动探测镜像并切到延迟最低的一条」。
+4. **可用线路列表**：每条为一行（固定线路 / 镜像线路 / 自定义线路，来源与现有 `LinePicker`、`useQuickLines.mergeUniqueLines` 一致）：
+   - 左侧单选圆点（当前线路高亮绿描边 + 填充 + 「使用中」标签）；
+   - 中间名称 + 类型标签（默认 / 镜像 / 自定义）+ 等宽字体 host；
+   - 右侧延迟 `42ms`（颜色分级同按钮）或 `检测中…` / `失败` / `—`；
+   - 最右「检测」胶囊按钮：单条检测（`api.lineProbe([url])`），检测中禁用。
+   - 点击整行切换线路：调用现有 `api.lineSet(url)`（自定义线路走 `api.lineCustomSet`）→ 复用现有 `hg:line-changed` / `lineEpoch` 重载当前视频元数据与播放地址，**不切条目、不重建壳层**；切换期间舞台显示「正在切换线路：xx…」玻璃遮罩，成功后 toast「已切换线路：xx · 42ms，当前视频已重连」。
+5. **底部说明**：延迟探测来源（激活源 `probeLine`，未实现时回落 `home({page:1,size:1})`，后端 `lines::probe()` `Semaphore(6)` 并发、最多 20 条）、仅打开面板时才检测、30 秒缓存、切换线路会重连当前视频不切条、颜色阈值说明。
+
+## 19. 行为、性能与 iOS 约束
+
+- **只在需要时测速**：首页挂载、切条、滑动都不触发 `lineProbe`；只有打开线路抽屉、点「检测 / 全部检测」或开启自动选线时触发；同源 30 秒内复用结果（对应 `PROBE_CACHE_TTL_MS = 30_000`）。
+- **关闭即取消**：抽屉关闭或切源时丢弃未返回结果（沿用 `useQuickLines` 的 `sourceRev` 代次守卫）；后端探测任务通过 `line_cancel` 代次作废，不阻塞 UI。
+- **不阻塞播放**：测速结果只更新抽屉与顶栏文字，不触发 `Feed` 重渲染；顶栏延迟文字走独立小组件 + 外部 store 订阅，避免整条 chrome 重渲染（承接第 9 节播放器重做）。
+- **切线路重连**：只重置当前播放地址与进度，保留 `position`/`index`、播放倍速意图；`line_switch` 期间显示遮罩，避免旧线路画面残留；已有 4 次 HLS 恢复预算不重置（仅手动重试可重置）。
+- **iOS**：顶栏线路按钮 40×40 视觉，命中区 ≥44pt（用透明 padding 扩展）；打开抽屉时才开始探测，抽屉使用 `tone="panel"` 玻璃；iOS 上不在拖动切条期间触发任何线路探测；`prefers-reduced-motion` 下不做 spinner 以外动画。
+- **后端契约**：完全复用 `line_state` / `line_set` / `line_custom_set` / `line_probe` / `line_mirrors` / `line_cancel` 与 `autoLine`，不改 Tauri 命令名、参数和 JSON 形状；不在前端内置任何线路域名。
+
+## 20. 新增文件与 i18n
+
+**新增**
+- `src/features/feed/FeedLineButton.tsx`（顶栏线路按钮：订阅线路状态与延迟）
+- `src/features/settings/LineSheet.tsx`（线路玻璃抽屉：复用 `useQuickLines` 的 `items / probes / probing / refresh / selectLine / toggleAutoLine`；与 `LinePicker` 共用行渲染样式 `line-row.css`）
+- `src/shared/ui/glass/useLineSummary.ts`（当前线路 + 延迟显示文本 / 色调）
+
+**修改**
+- `src/features/feed/FeedPlayerShellChrome.tsx`：`useQuickLines` 的 `enabled` 从 `active && (isDesktop || fs)` 放宽为 `active`（只读本地 `lineState`，不提前探测）；顶栏接入 `FeedLineButton`；删除手机非全屏不可用的限制。
+- `src/features/settings/Settings.tsx`：新增「网络与线路」分组行（打开 `LineSheet`）。
+- `src/features/settings/LinePicker.tsx`：与 `LineSheet` 复用 `useQuickLines` 抽取的探测/切换逻辑；保留原 `LinePicker` 给完整管理路径。
+- `i18n/packs/{zh-CN,zh-TW,en}.json`：`feed.line.title`、`feed.line.current`、`feed.line.auto`、`feed.line.autoDesc`、`feed.line.probe`、`feed.line.probeAll`、`feed.line.probing`、`feed.line.switching`、`feed.line.switched`、`feed.line.latencyHint`、`settings.network.lineTitle`、`settings.network.lineDesc`、`settings.network.viewLines`。
+- `docs/subsystems/upstream-lines.md`、`feed-and-detail.md`、`ui-components.md`：同步首页线路入口与抽屉。
+
+**验收补充**
+- 手机竖屏非全屏首页顶栏可见线路按钮；初始显示「线路」，打开抽屉后自动测速并显示 ms；30 秒内重复打开不重复探测。
+- 单条「检测」、头部「全部检测」、自动选线开关、点击整行切换线路均生效；切换期间只重连当前视频，不切条目、不重建壳层；失败线路保留红色「失败」标识，点击切换后按现有错误恢复路径处理（与现有 `LinePicker` 一致，不做额外拦截）。
+- 切源后线路按钮重置为新源的线路状态；iOS 安全区与 44pt 命中达标。
+
+## 21. 原型更新（`#lines`）
+
+- 首页顶栏右侧新增地球图标「线路」按钮：首次显示 `线路`，打开后自动测速，按钮显示当前线路延迟（如 `42ms`），按 ≤260ms 绿 / 更高黄 / 失败红着色。
+- 点线路按钮打开底部玻璃「线路」抽屉：当前线路卡、自动选线开关、四条线路（主线路 / 镜像·华东 / 镜像·华南 `/ 自定义线路`），每条带延迟与「检测」按钮；头部「全部检测」逐个刷新；点线路行切线路（舞台短暂显示「正在切换线路：xx…」并 toast，当前视频进度归零模拟重连）；`360 影视` 的「镜像·华南」固定返回失败，用于演示红色「失败」态。
+- 设置 →「网络与线路」→「线路与延迟」可进入同一抽屉；直接访问 `#lines` 打开。
+- 限制：延迟为原型按线路基准值加随机抖动的模拟值，不是真实网络探测；真实实现复用 `api.lineProbe` / `lines::probe()`。
+
+
