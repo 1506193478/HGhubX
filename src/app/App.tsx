@@ -80,7 +80,7 @@ const Category = lazy(() => import("../features/category/Category"));
 const ChannelPage = lazy(() => import("../features/category/Category").then(module => ({ default: module.ChannelPage })));
 const Profile = lazy(() => import("../features/account/Profile"));
 const SettingsPage = lazy(() => import("../features/settings/Settings"));
-const SourceQuickSwitcher = lazy(() => import("../features/settings/SourceQuickSwitcher"));
+const LuSourceSidebar = lazy(() => import("../features/settings/LuSourceSidebar"));
 const SourceManager = lazy(() => import("../features/settings/SourceManager"));
 const LinePicker = lazy(() => import("../features/settings/LinePicker"));
 const ProxySettingsOverlay = lazy(() => import("../features/settings/ProxySettings").then(module => ({ default: module.ProxySettingsOverlay })));
@@ -1166,7 +1166,7 @@ const AppBody = memo(function AppBody({ sourceOverlayOpen, onOpenSourceSwitcher 
     && duo.pose !== "inner-seated"
     && !duoSideNav;
   const showTabBar = !fs && !clean && !locked && stack.length === 0 && !hideSeatedTabBar;
-  const bottomInset = fs || clean || locked || duoSideNav || hideSeatedTabBar || androidNavRail ? 0 : (shortLandscape ? 56 : 78);
+  const bottomInset = fs || clean || locked || duoSideNav || hideSeatedTabBar || androidNavRail ? 0 : (shortLandscape ? 52 : 70);
   /* 栈页（从搜索/分类/我的进入的播放页、图文页）没有底栏，
      底部只让出安全区。之前多留了 20px，视频底边会露出一条
      「底栏」似的窄缝（底部的压暗渐变到不了屏幕最底）。 */
@@ -2203,7 +2203,7 @@ const App = memo(function App() {
       {capabilities.account && <LoginModalHost />}
       {sourceSwitchAvailable && (sourceSwitcherVisited || sourceSwitcherOpen) && (
         <Suspense fallback={sourceSwitcherOpen ? <OverlayLoading label={tr("common.switchSource")} /> : null}>
-          <SourceQuickSwitcher
+          <LuSourceSidebar
             open={sourceSwitcherOpen}
             onClose={closeQuickOverlay}
             onManage={handleManageSources}

@@ -24,6 +24,7 @@ import { buildFeedMeta, useFeedMediaLoader } from "./useFeedMediaLoader";
 import { useFeedKeyboard } from "./useFeedKeyboard";
 import FeedItemChrome, { FeedTagGatePending } from "./FeedItemChrome";
 import { FeedMobileTopTools, FeedPlayerShellChrome } from "./FeedPlayerShellChrome";
+import LuFeedHud from "./LuFeedHud";
 import { tr } from "../../shared/i18n";
 
 const InplaceSearch = lazy(() => import("../search/InplaceSearch").then((m) => ({ default: m.InplaceSearch })));
@@ -520,6 +521,7 @@ export default function Feed({
                   playbackClock={playbackClock} onBack={onBack} enterFs={enterFs} stepDir={stepDir} canStep={canStep}
                   onLike={onLike} onFav={onFav} setPanel={setPanel} openTag={openTag} openTagMenu={openTagMenu}
                   onOpenAuthor={() => { if (capabilities.catalog.authors && meta.authorId > 0) { closePanels(); push({ kind: "user", id: meta.authorId, name: meta.author }); } }}
+                  onFollow={onFollow} following={follows.includes(meta.authorId)} followPending={followPending}
                   muted={muted} onToggleMuted={() => setMuted(value => !value)}
                   swipeEnabled={kind === "video"} swipeEp={swipeEp} onToggleSwipe={toggleSwipeEp}
                   onLock={lockControls}
@@ -558,7 +560,15 @@ export default function Feed({
       </div>
 
       {active && !controlsLocked && <LandscapeGestureHud hud={landscapeGestures.hud} />}
-      {!inlineTopTools && mobileTopTools}
+      {!inlineTopTools && mode !== "home" && mobileTopTools}
+      {!isDesktop && mode === "home" && !fs && !clean && !controlsLocked && (
+        <LuFeedHud
+          active={active}
+          idle={chromeIdle}
+          mode={mode}
+          onLineSwitched={retryStreamInteractive}
+        />
+      )}
       {searching && mode === "context" && active && capabilities.search && (
         <Suspense fallback={null}>
           <InplaceSearch kind={kind} wide={isDesktop} onClose={() => setSearching(false)}

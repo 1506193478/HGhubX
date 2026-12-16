@@ -1,13 +1,12 @@
 import { Loader } from "../../shared/ui/ios/effects";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, isMobile } from "../../shared/api/api";
+import { api } from "../../shared/api/api";
 import { isSiteAccessError, isSiteVerificationRequired } from "../../shared/api/errorFormat";
 import type { VideoCard } from "../../shared/api/types";
 import { playbackLogEnabled, tracePlayback } from "../../shared/diagnostics/playbackDiagnostics";
-import { useAccountScope, useNavigationActions, usePlaybackChrome, useSourceState, useToast } from "../../shared/model/store";
+import { useAccountScope, useNavigationActions, useSourceState, useToast } from "../../shared/model/store";
 import { ISearch } from "../../shared/ui/icons";
 import { Empty } from "../../shared/ui/ui";
-import { ActiveSourcePill } from "../../shared/ui/ActiveSourcePill";
 import { ErrorRecoveryActions } from "../../shared/ui/ErrorRecoveryActions";
 import ErrorBoundary from "../../shared/ui/ErrorBoundary";
 import { Button } from "../../shared/ui/ios/controls";
@@ -156,7 +155,6 @@ export default function Home({ active, bottomInset }: { active: boolean; bottomI
   const { lineEpoch, activeSource } = useSourceState();
   const { push } = useNavigationActions();
   const { accountScope } = useAccountScope();
-  const { theater } = usePlaybackChrome();
   const sourceId = activeSource?.id ?? "";
   const sourceRev = activeSource ? `${activeSource.version}@${activeSource.installedAt}` : "";
   const { preferences, revision, blockReason, storageError } = useContentPreferences();
@@ -482,11 +480,6 @@ export default function Home({ active, bottomInset }: { active: boolean; bottomI
         </>
       ) : hiddenCount > 0 ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-bg px-5 pb-24">
-          {(isMobile || theater) && (
-            <div className="absolute z-10" style={{ top: "calc(var(--sat, 0px) + 12px)", right: "calc(var(--sar, 0px) + 16px)" }}>
-              <ActiveSourcePill />
-            </div>
-          )}
           <Empty icon={<ISearch size={26} />} title={tr("feed.hiddenContentMarkedNotInterested")}
             sub={loading ? tr("feed.fetchingMoreItems") : error ? tr("feed.failedToLoadMore", displayError) : done ? tr("feed.allCurrentRecommendationsWereFiltered") : tr("feed.autoFetchLimitReachedTapTo")} />
           {pendingSiteAccess && error && (
@@ -498,11 +491,6 @@ export default function Home({ active, bottomInset }: { active: boolean; bottomI
         </div>
       ) : !loading && error ? (
         <div className="absolute inset-0 flex items-center justify-center bg-bg">
-          {(isMobile || theater) && (
-            <div className="absolute z-10" style={{ top: "calc(var(--sat, 0px) + 12px)", right: "calc(var(--sar, 0px) + 16px)" }}>
-              <ActiveSourcePill />
-            </div>
-          )}
           <Empty icon={<ISearch size={26} />} title={tr("feed.failedToLoadHomeFeed")} sub={displayError} action={tr("common.retry")} onAction={() => void load(true)}>
             <ErrorRecoveryActions variant="surface" error={error} onRetry={() => void load(true)}
               onSiteAccessResolved={pendingSiteAccess ? retrySiteAccess : undefined} recoveryKey={recoveryKey} className="mt-3" />
@@ -510,11 +498,6 @@ export default function Home({ active, bottomInset }: { active: boolean; bottomI
         </div>
       ) : !loading && done ? (
         <div className="absolute inset-0 flex items-center justify-center bg-bg">
-          {(isMobile || theater) && (
-            <div className="absolute z-10" style={{ top: "calc(var(--sat, 0px) + 12px)", right: "calc(var(--sar, 0px) + 16px)" }}>
-              <ActiveSourcePill />
-            </div>
-          )}
           <Empty icon={<ISearch size={26} />} title={tr("feed.noVideos")} sub={tr("feed.tryRefreshingLater")} action={tr("common.refresh")} onAction={() => void load(true)} />
         </div>
       ) : (

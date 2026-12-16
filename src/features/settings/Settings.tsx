@@ -38,6 +38,7 @@ import { PictureEnhanceSetting } from "../playback/PictureEnhanceSetting";
 import SkipIntroOutroSetting from "./SkipIntroOutroSetting";
 import IdleControlsSetting from "./IdleControlsSetting";
 import PlaybackControlSettings from "./PlaybackControlSettings";
+import LuUiSettings from "./LuUiSettings";
 import { useContentPreferences } from "../../shared/model/contentPreferences";
 import { IBack, IBoltF, IBroom, IChevR, ICompress, IDesignSpec, IFileText, IFilm, IFilter, IGlobe, IHeadphones, IHeart, IHome, IInfo, ILayers, ILink, ILockF, IMoon, IPalette, IPip, IRefresh, ISearch, ISettings, IShare, ISpark, ISun, ISwatchBook, IVol, IVolMute } from "../../shared/ui/icons";
 import { formatLocaleOptionSummary, getLocaleMeta, N_, tr, trDynamic, useLocale } from "../../shared/i18n";
@@ -899,6 +900,11 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
               </div>
             )}
             <IdleControlsSetting />
+            <div className="ios-settings-subhead">
+              <IDesignSpec size={14} aria-hidden="true" />
+              <span>{tr("settings.luUiGroup")}</span>
+            </div>
+            <LuUiSettings />
             {isMobile && <>
               <div className="ios-settings-subhead">
                 <ISettings size={14} aria-hidden="true" />

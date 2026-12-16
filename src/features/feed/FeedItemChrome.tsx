@@ -1,4 +1,4 @@
-import { memo, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
+import { memo, useState, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
 import { Button } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
 import { fmt } from "../../shared/api/api";
@@ -8,8 +8,9 @@ import { isPlaybackButtonAlwaysVisible, type PlaybackButton } from "../../shared
 import { BufferingIndicator, PlaybackProgress, playbackLockRightInset, type PlaybackClock } from "../playback";
 import {
   IBack, IChevR, IChevronDown, IChevronUp, IComment, IExpand, IFileText,
-  IHeart, IHeartF, IList, ILockF, IMore, IPlayF, IStar, IStarF, IVertSwap, IVol, IVolMute,
+  IHeart, IHeartF, IList, ILockF, IMore, IPlayF, IShare, IStar, IStarF, IVertSwap, IVol, IVolMute,
 } from "../../shared/ui/icons";
+import { copyText } from "../../shared/lib/clipboard";
 import { CurrentVideoTags } from "./CurrentVideoTags";
 import { ScrubTimePill, type ScrubPreviewStore } from "./scrubPreviewStore";
 import { useTagHint } from "./useTagHint";
@@ -96,6 +97,9 @@ type Props = {
   canStep: (dir: number) => boolean;
   onLike: () => Promise<void>;
   onFav: () => Promise<void>;
+  onFollow?: () => Promise<void>;
+  following?: boolean;
+  followPending?: boolean;
   setPanel: Dispatch<SetStateAction<FeedPanel>>;
   openTag: (tag: string) => void;
   openTagMenu: (selected?: string[]) => void;
@@ -122,9 +126,9 @@ const FeedItemChrome = memo(function FeedItemChrome({
   landscapeVideo, capsuleOn, zoom, setZoom,
   liked, collected, likePending, collectPending, heartBurst, likeCount, collectCount,
   paused, onTogglePlay, waiting, err, scrubbing: isScrubbing, scrubPreview, scrub = null, barPct = null, barRef, playbackClock,
-  onBack, enterFs, stepDir, canStep, onLike, onFav, setPanel, openTag, openTagMenu, onOpenAuthor,
+  onBack, enterFs, stepDir, canStep, onLike, onFav, onFollow, following = false, followPending = false, setPanel, openTag, openTagMenu, onOpenAuthor,
   muted, onToggleMuted, swipeEnabled, swipeEp, onToggleSwipe, onLock,
-  onBarDown, onBarMove, onBarUp, onRetryStream, onSiteAccessResolved, recoveryKey, topTools,
+  onBarDown, onBarMove, onBarUp, onRetryStream, onSiteAccessResolved, recoveryKey, topTools, toast,
 }: Props) {
   const { capabilities, activeSource } = useSourceState();
   const { hiddenPlaybackButtons } = usePreferences();
@@ -151,6 +155,28 @@ const FeedItemChrome = memo(function FeedItemChrome({
   const scrubbing = isActive && (isScrubbing ?? legacyPct !== null);
   const effectiveActive = isActive && pageActive;
   const progressActive = effectiveActive && (!idle || scrubbing);
+  const [sharedFlash, setSharedFlash] = useState(false);
+  const handleShare = async () => {
+    const author = meta.author ? `@${meta.author}` : "";
+    const text = [meta.title, author].filter(Boolean).join(" · ");
+    const nav = navigator as Navigator & { share?: (data: { title?: string; text?: string }) => Promise<void> };
+    if (typeof nav.share === "function") {
+      try {
+        await nav.share({ title: meta.title || "HGhubX", text });
+        return;
+      } catch {
+        /* 用户取消或 WebView 不支持，回退为复制文本 */
+      }
+    }
+    try {
+      await copyText(text);
+      setSharedFlash(true);
+      toast?.(tr("feed.luShareCopied"), "ok");
+      window.setTimeout(() => setSharedFlash(false), 1400);
+    } catch {
+      toast?.(tr("feed.luShareUnavailable"), "info");
+    }
+  };
 
   return (
     <>
@@ -227,6 +253,29 @@ const FeedItemChrome = memo(function FeedItemChrome({
       {!fs && !clean && !isDesktop && (
         <div className="mobile-idle-chrome mobile-video-action-rail absolute z-30 flex flex-col items-center gap-[10px] pointer-events-none"
           style={{ right: "calc(var(--feed-sar, var(--sar, 0px)) + 12px)", bottom: `calc(var(--mobile-feed-sab, var(--sab, 0px)) + ${bottomInset}px + var(--mobile-action-rail-clearance, 108px))` }}>
+          {kind === "video" && (!!meta.author || meta.authorId > 0) && (
+            <div className="lu-rail-head">
+              <button
+                type="button"
+                className="lu-rail-avatar pressable"
+                style={{
+                  background: `linear-gradient(150deg, hsl(${((meta.authorId || 7) * 47) % 360} 62% 54%), hsl(${((meta.authorId || 7) * 47 + 28) % 360} 58% 36%))`,
+                }}
+                aria-label={canOpenAuthor && meta.author ? tr("account.openSProfile", meta.author) : (meta.author || tr("nav.profile"))}
+                onClick={handleOpenAuthor}
+              >{(meta.author || "H").replace(/^@+/, "").slice(0, 1).toUpperCase()}</button>
+              {onFollow && (
+                <button
+                  type="button"
+                  className={`lu-rail-follow pressable ${following ? "is-on" : ""}`}
+                  aria-label={following ? tr("account.following2") : tr("account.plusFollow")}
+                  aria-pressed={following}
+                  disabled={followPending}
+                  onClick={(event) => { event.stopPropagation(); void onFollow(); }}
+                >{following ? "✓" : "+"}</button>
+              )}
+            </div>
+          )}
           {!isHidden("like") && <Button onClick={() => void onLike()} disabled={likePending} aria-busy={likePending} className="mobile-action-like flex flex-col items-center gap-1 pressable" aria-pressed={liked} aria-label={tr("common.likes")}>
             {liked ? <IHeartF size={27} className="text-neon" /> : <IHeart size={27} className="hg-ink hg-ov-shadow" />}
             <span className="text-[12px] text-white/95 hg-ov-shadow-strong tabular-nums">{fmt(likeCount)}</span>
@@ -241,10 +290,15 @@ const FeedItemChrome = memo(function FeedItemChrome({
               <span className="text-[12px] text-white/95 hg-ov-shadow-strong tabular-nums">{fmt(meta.comment)}</span>
             </Button>
           )}
+          <button type="button" onClick={() => void handleShare()} className="mobile-action-share flex flex-col items-center gap-1 pressable" aria-label={tr("feed.luShare")}>
+            <IShare size={26} className="hg-ink hg-ov-shadow" />
+            <span className="text-[12px] text-white/95 hg-ov-shadow-strong">{sharedFlash ? tr("feed.luShareDone") : tr("feed.luShare")}</span>
+          </button>
           <Button onClick={() => setPanel("more")} className="mobile-action-more flex flex-col items-center gap-1 pressable" aria-label={tr("feed.morePlaybackSettings")}>
             <IMore size={26} className="hg-ink hg-ov-shadow" />
             <span className="text-[12px] hg-ink-2 hg-ov-shadow-strong">{tr("common.more")}</span>
           </Button>
+          <span className="lu-rail-disc" aria-hidden="true" />
         </div>
       )}
 

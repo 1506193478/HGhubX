@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import StartupGate from "./app/startup/LaunchAnimation";
 import { useDesktopSurfaceIconSync } from "./shared/ui/brandMark";
 import "./index.css";
+import "./shared/model/luUiPrefs";
 import { installPlaybackPageEvents } from "./shared/diagnostics/playbackDiagnostics";
 import { installGlobalErrorListeners, scheduleBootDiagnostics } from "./shared/diagnostics/runtimeDiagnostics";
 import { hasAcceptedAgreement } from "./shared/storage/usageAgreement";
